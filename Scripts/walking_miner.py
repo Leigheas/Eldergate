@@ -24,7 +24,7 @@
 # 4. Set the serial to the shovel under SHOVEL in the serials section.
 #       Razor Enhanced > Inspect Entity > target axe > Serial
 # 5. ORE_TYPES and blue_beetle_body_id and fire_beetle_body_id should not need to be changed 
-#		unless your shard is different.
+#       unless your shard is different.
 # 6. under MINING_RESOURCES are the itemid for the items that will be transferred to your beetle(s).
 #       there is a list of items and their id so if you want to remove any and add them 
 #       back later you can.
@@ -64,7 +64,7 @@ MINING_RESOURCES = [0x1BF2, 0x3193, 0x3197, 0x3194, 0x3195, 0x3198, 0x3192, 0x0F
 SHOVEL = 0x0F39
 TOOL_KIT = 0x1EB8
 ORE_TYPES = [0x19B7, 0x19B8, 0x19B9, 0x19BA]
-TINKERING_GUMP = 949095101
+TINKERING_GUMP = 0x7b28e708
 
 ore_filter = Items.Filter()
 ore_filter.Graphics.AddRange(ORE_TYPES)
