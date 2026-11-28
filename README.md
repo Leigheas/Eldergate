@@ -1,2 +1,2 @@
 # Eldergate
-Scripts for Eldergate
+Resources for Eldergate, a Ultima Online Shard
