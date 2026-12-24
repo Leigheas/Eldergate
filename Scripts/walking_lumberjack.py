@@ -82,9 +82,9 @@ CHOP_WOOD_FILTERS = {
     "Oak": True,             # Oak
     "Ash": True,             # Ash
     "Yew": True,             # Yew
-    "Heartwood": False,      # Keep Heartwood as raw logs
-    "Bloodwood": False,      # Keep Bloodwood as raw logs
-    "Frostwood": True       # Keep Frostwood as raw logs
+    "Heartwood": True,      # Heartwood
+    "Bloodwood": True,      # Bloodwood
+    "Frostwood": True       # Frostwood
 }
 
 # *************************************
