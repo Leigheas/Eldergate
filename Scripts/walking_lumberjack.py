@@ -1,5 +1,5 @@
 # Walking Lumberjack
-# For Eldergate
+# for Eldergate
 # By: InstaCare/Leigheas/Dobby
 
 # Lumberjacking now with enhanced QOL features!
@@ -42,7 +42,7 @@ auto_detect_beetles = True                      # change to true to auto detect 
 max_beetle_weight = 1500                        # change to how full you want your beetle to be
 
 #set watch_health to true if your shard will randomly inflict damage while gathering
-watch_health = True
+watch_health = False
 use_magery_to_heal = True   #set to true to use magery (greater heal)
 use_chiv_to_heal = False    #set to true to use chivalry to heal (close wounds)
 
@@ -70,7 +70,7 @@ blue_beetle_body_id = 0x0317                    # Change if needed
 # bark fragment     0x318F  parasitic plant   0x3190
 # lumi fungi        0x3191  brilliant amber       0x3199
 # crystal shard     0x5738
-LJ_RESOURCES = [0x1BDD, 0x1BD7, 0x2F5F, 0x318F, 0x3190, 0x3191, 0x3199, 0x5738]
+LJ_RESOURCES = [0x1BD7, 0x2F5F, 0x318F, 0x3190, 0x3191, 0x3199, 0x5738]
 
 # *******************************************************
 # *** Chop Settings: True = Boards, False = Keep Logs ***
@@ -82,9 +82,15 @@ CHOP_WOOD_FILTERS = {
     "Oak": True,             # Oak
     "Ash": True,             # Ash
     "Yew": True,             # Yew
+<<<<<<< Updated upstream
     "Heartwood": True,      # Heartwood
     "Bloodwood": True,      # Bloodwood
     "Frostwood": True       # Frostwood
+=======
+    "Heartwood": True,      # Keep Heartwood as raw logs
+    "Bloodwood": True,      # Keep Bloodwood as raw logs
+    "Frostwood": True       # Keep Frostwood as raw logs
+>>>>>>> Stashed changes
 }
 
 # *************************************
@@ -97,23 +103,16 @@ CHOP_WOOD_FILTERS = {
 
 # Category 1: Standard and Common Woods
 common_woods_tracked = {
-    "Plain Log": 0,
     "Plain Board": 0,
-    "Oak Log": 0,
     "Oak Board": 0,
-    "Ash Log": 0,
     "Ash Board": 0,
-    "Yew Log": 0,
     "Yew Board": 0
 }
 
 # Category 2: Rare and Exotic Woods
 rare_woods_tracked = {
-    "Heartwood Log": 0,
     "Heartwood Board": 0,
-    "Bloodwood Log": 0,
     "Bloodwood Board": 0,
-    "Frostwood Log": 0,
     "Frostwood Board": 0
 }
 
@@ -127,17 +126,8 @@ special_items_tracked = {
     "Crystal Shard": 0
 }
 
-# Precise Mapping for Log vs Board IDs
+# Precise Mapping for Board & Special IDs
 WOOD_RESOURCE_MAP = {
-    # --- LOGS (0x1BDD) ---
-    (0x1BDD, 0): "Plain Log",
-    (0x1BDD, 0x07da): "Oak Log",
-    (0x1BDD, 0x04a7): "Ash Log",
-    (0x1BDD, 0x04a8): "Yew Log",
-    (0x1BDD, 0x04a9): "Heartwood Log",
-    (0x1BDD, 0x04aa): "Bloodwood Log",
-    (0x1BDD, 0x047f): "Frostwood Log",
-    
     # --- BOARDS (0x1BD7) ---
     (0x1BD7, 0): "Plain Board",
     (0x1BD7, 0x07da): "Oak Board",
@@ -195,12 +185,8 @@ else: # auto detect beetles
 
 def setup_beetles(BEETLE_SERIALS, number_of_beetles_to_use):
     """
-    Scans thru beetles to pull their serials and backpacks for use 
+    Scans thru beetles to pull their serials, names, and backpacks for use 
     thru the script
-    
-    Args:
-        BEETLE_SERIALS: List of beetle serial numbers.
-        number_of_beetles_to_use: Number of beetles to process.
     """
     for i in range(number_of_beetles_to_use):
         serial = BEETLE_SERIALS[i]
@@ -211,16 +197,19 @@ def setup_beetles(BEETLE_SERIALS, number_of_beetles_to_use):
 
         Mobiles.WaitForProps(beetle, 200)
         weight = Mobiles.GetPropValue(beetle, "Weight")
+        name = beetle.Name.strip() if beetle.Name else f"Beetle {i+1}"
+        
         if debug_mode == True:
-            print(f"Beetle {i+1} weight: {weight}")
+            print(f"{name} weight: {weight}")
 
         backpack = beetle.Backpack
         if not backpack:
-            Player.HeadMessage(2125, f'Beetle {i+1} backpack not found!!')
-            raise Exception(f"Beetle {i+1} backpack not found!")
+            Player.HeadMessage(2125, f'{name} backpack not found!!')
+            raise Exception(f"{name} backpack not found!")
 
         # Dynamically assign variables in the global namespace
         globals()[f'beetle{i+1}'] = beetle
+        globals()[f'beetle{i+1}_name'] = name
         globals()[f'beetle{i+1}_weight'] = weight
         globals()[f'beetle{i+1}_backpack'] = backpack
 
@@ -295,14 +284,10 @@ def should_chop_this_log(log_item):
     return True 
 
 def process_backpack_logs():
-    """Loops through backpack logs, chopping only allowed log types sequentially."""
-    all_logs = Items.FindAllByID(0x1BDD, -1, Player.Backpack.Serial, False)
+    """Loops through backpack logs and chops all of them into boards."""
+    all_logs = Items.FindAllByID(wood_logs, -1, Player.Backpack.Serial, False)
     
     for log_pile in all_logs:
-        # Check if the user wants to preserve this wood type as logs
-        if not should_chop_this_log(log_pile):
-            continue
-            
         if watch_health:
             check_health()
             
@@ -366,7 +351,6 @@ def move_resources():
             available_beetle_weight = max_beetle_weight - current_beetle_weight
             
             # --- DYNAMIC WEIGHT CALCULATION ---
-            # Logs (0x1BDD) weigh 2 stones each; boards and other specials weigh 1 stone.
             weight_per_item = 2.0 if res.ItemID == 0x1BDD else 1.0
             max_movable = int(available_beetle_weight // weight_per_item)
             
@@ -391,17 +375,17 @@ def move_resources():
                 if fallback_name not in common_woods_tracked:
                     common_woods_tracked[fallback_name] = 0
                 common_woods_tracked[fallback_name] += move_amount
-            
-            Items.Move(res, beetle_backpack.Serial, move_amount)
-            
-            # Update the dashboard layout on screen live
-            draw_lumber_gump()
-                
+
             if debug_mode == True:
                 Player.HeadMessage(2125, f"DEBUG move amount: {move_amount}")
+                
             Items.Move(res, beetle_backpack.Serial, move_amount)
             Misc.Pause(delay_drag)
-            set_beetle_weight_globals(number_of_beetles_to_use) # update beetle weights
+            
+            # Update beetle weights FIRST so the gump displays the new weight
+            set_beetle_weight_globals(number_of_beetles_to_use)
+            draw_lumber_gump()
+			
 
 # Initialize Beetle information
 setup_beetles(BEETLE_SERIALS, number_of_beetles_to_use) # pull in serials and backpack info
@@ -413,45 +397,73 @@ def draw_lumber_gump():
     gd.gumpId = 887766             
     gd.serial = Player.Serial      
     
-    # Expanded window height to 580 to accommodate log + board tracking rows safely
-    Gumps.AddBackground(gd, 0, 0, 220, 580, 9270)
-    Gumps.AddHtml(gd, 20, 15, 180, 20, "<BASEFONT COLOR=#FFA500><CENTER><B>LUMBER DASHBOARD</B></CENTER></BASEFONT>", False, False)
+    # Dynamically calculate height: base 450 + header (25) + 20px per active beetle
+    beetle_section_height = 25 + (max(1, number_of_beetles_to_use) * 20)
+    total_height = 450 + beetle_section_height
+    
+    Gumps.AddBackground(gd, 0, 0, 250, total_height, 9270)
+    Gumps.AddHtml(gd, 20, 15, 210, 20, "<BASEFONT COLOR=#FFA500><CENTER><B>LUMBER DASHBOARD</B></CENTER></BASEFONT>", False, False)
     
     y_offset = 45
     
     # --- SECTION 1: COMMON WOODS ---
-    Gumps.AddHtml(gd, 20, y_offset, 180, 20, "<BASEFONT COLOR=#FFD700><B>[ COMMON WOODS ]</B></BASEFONT>", False, False)
+    Gumps.AddHtml(gd, 20, y_offset, 210, 20, "<BASEFONT COLOR=#FFD700><B>[ COMMON WOODS ]</B></BASEFONT>", False, False)
     y_offset += 20
     
     for resource, count in common_woods_tracked.items():
-        Gumps.AddHtml(gd, 20, y_offset, 130, 20, f"<BASEFONT COLOR=#FFFFFF>{resource}:</BASEFONT>", False, False)
+        Gumps.AddHtml(gd, 20, y_offset, 140, 20, f"<BASEFONT COLOR=#FFFFFF>{resource}:</BASEFONT>", False, False)
         color = "#00FF00" if count > 0 else "#AAAAAA"
-        Gumps.AddHtml(gd, 150, y_offset, 50, 20, f"<BASEFONT COLOR={color}><RIGHT>{count}</RIGHT></BASEFONT>", False, False)
+        Gumps.AddHtml(gd, 160, y_offset, 70, 20, f"<BASEFONT COLOR={color}><RIGHT>{count}</RIGHT></BASEFONT>", False, False)
         y_offset += 20
         
     y_offset += 5 
     
     # --- SECTION 2: RARE EXOTICS ---
-    Gumps.AddHtml(gd, 20, y_offset, 180, 20, "<BASEFONT COLOR=#00FFFF><B>[ RARE EXOTICS ]</B></BASEFONT>", False, False)
+    Gumps.AddHtml(gd, 20, y_offset, 210, 20, "<BASEFONT COLOR=#00FFFF><B>[ RARE EXOTICS ]</B></BASEFONT>", False, False)
     y_offset += 20
     
     for resource, count in rare_woods_tracked.items():
-        Gumps.AddHtml(gd, 20, y_offset, 130, 20, f"<BASEFONT COLOR=#FFFFFF>{resource}:</BASEFONT>", False, False)
+        Gumps.AddHtml(gd, 20, y_offset, 140, 20, f"<BASEFONT COLOR=#FFFFFF>{resource}:</BASEFONT>", False, False)
         color = "#00FF00" if count > 0 else "#AAAAAA"
-        Gumps.AddHtml(gd, 150, y_offset, 50, 20, f"<BASEFONT COLOR={color}><RIGHT>{count}</RIGHT></BASEFONT>", False, False)
+        Gumps.AddHtml(gd, 160, y_offset, 70, 20, f"<BASEFONT COLOR={color}><RIGHT>{count}</RIGHT></BASEFONT>", False, False)
         y_offset += 20
 
     y_offset += 5
 
     # --- SECTION 3: SPECIAL ITEMS ---
-    Gumps.AddHtml(gd, 20, y_offset, 180, 20, "<BASEFONT COLOR=#FF69B4><B>[ SPECIAL ITEMS ]</B></BASEFONT>", False, False)
+    Gumps.AddHtml(gd, 20, y_offset, 210, 20, "<BASEFONT COLOR=#FF69B4><B>[ SPECIAL ITEMS ]</B></BASEFONT>", False, False)
     y_offset += 20
     
     for resource, count in special_items_tracked.items():
-        Gumps.AddHtml(gd, 20, y_offset, 130, 20, f"<BASEFONT COLOR=#FFFFFF>{resource}:</BASEFONT>", False, False)
+        Gumps.AddHtml(gd, 20, y_offset, 140, 20, f"<BASEFONT COLOR=#FFFFFF>{resource}:</BASEFONT>", False, False)
         color = "#00FF00" if count > 0 else "#AAAAAA"
-        Gumps.AddHtml(gd, 150, y_offset, 50, 20, f"<BASEFONT COLOR={color}><RIGHT>{count}</RIGHT></BASEFONT>", False, False)
+        Gumps.AddHtml(gd, 160, y_offset, 70, 20, f"<BASEFONT COLOR={color}><RIGHT>{count}</RIGHT></BASEFONT>", False, False)
         y_offset += 20
+
+    y_offset += 5
+
+    # --- SECTION 4: BEETLE WEIGHTS ---
+    Gumps.AddHtml(gd, 20, y_offset, 210, 20, "<BASEFONT COLOR=#FFA500><B>[ BEETLE WEIGHTS ]</B></BASEFONT>", False, False)
+    y_offset += 20
+
+    if number_of_beetles_to_use == 0:
+        Gumps.AddHtml(gd, 20, y_offset, 210, 20, "<BASEFONT COLOR=#FF4444>No beetles detected</BASEFONT>", False, False)
+    else:
+        for i in range(number_of_beetles_to_use):
+            b_name = globals().get(f'beetle{i+1}_name', f'Beetle {i+1}')
+            b_weight = globals().get(f'beetle{i+1}_weight', 0)
+            
+            # Color-code weight: Red if full, Yellow if >= 80% full, Green otherwise
+            if b_weight >= max_beetle_weight:
+                w_color = "#FF4444"
+            elif b_weight >= (max_beetle_weight * 0.8):
+                w_color = "#FFFF00"
+            else:
+                w_color = "#00FF00"
+
+            Gumps.AddHtml(gd, 20, y_offset, 130, 20, f"<BASEFONT COLOR=#FFFFFF>{b_name}:</BASEFONT>", False, False)
+            Gumps.AddHtml(gd, 150, y_offset, 80, 20, f"<BASEFONT COLOR={w_color}><RIGHT>{int(b_weight)}/{max_beetle_weight}</RIGHT></BASEFONT>", False, False)
+            y_offset += 20
         
     Gumps.SendGump(gd.gumpId, Player.Serial, 100, 100, gd.gumpDefinition, gd.gumpStrings)
     
