@@ -84,10 +84,10 @@ CHOP_WOOD_FILTERS = {
     "Yew": True,             # Yew
     "Heartwood": True,      # Heartwood
     "Bloodwood": True,      # Bloodwood
-    "Frostwood": True       # Frostwood
+    "Frostwood": True,       # Frostwood
     "Heartwood": True,      # Heartwood 
     "Bloodwood": True,      # Bloodwood 
-    "Frostwood": True       # Frostwood 
+    "Frostwood": True,       # Frostwood 
 }
 
 # *************************************
@@ -384,7 +384,7 @@ def move_resources():
             # Update beetle weights FIRST so the gump displays the new weight
             set_beetle_weight_globals(number_of_beetles_to_use)
             draw_lumber_gump()
-			
+            
 
 # Initialize Beetle information
 setup_beetles(BEETLE_SERIALS, number_of_beetles_to_use) # pull in serials and backpack info
@@ -465,7 +465,9 @@ def draw_lumber_gump():
             y_offset += 20
         
     Gumps.SendGump(gd.gumpId, Player.Serial, 100, 100, gd.gumpDefinition, gd.gumpStrings)
-    
+
+#draw initial gump
+draw_lumber_gump()
 # Equip your axe if not already equipped.
 axe_serial = Player.GetItemOnLayer('LeftHand')
 if not axe_serial:
@@ -477,10 +479,7 @@ if not axe_serial:
 
 # Chop trees as you run up against them, until you are too heavy.
 while True:
-    #Journal.Clear()
-    
-    draw_lumber_gump()
-        
+    #Journal.Clear()        
     if watch_health:
         if debug_mode == True:
             Player.HeadMessage(2125, "checking health from chopping loop!")
