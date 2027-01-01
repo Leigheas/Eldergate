@@ -151,6 +151,8 @@ WOOD_RESOURCE_MAP = {
 # ****  No Need to Change beyond this point  ****
 # ***********************************************
 
+# stupid me forgot this which was causing a NameError on running
+# from a fresh download
 all_beetles_full = False 
 
 # find nearby blue beetles and pull in their serial and name.
