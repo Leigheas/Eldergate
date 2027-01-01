@@ -82,15 +82,12 @@ CHOP_WOOD_FILTERS = {
     "Oak": True,             # Oak
     "Ash": True,             # Ash
     "Yew": True,             # Yew
-<<<<<<< Updated upstream
     "Heartwood": True,      # Heartwood
     "Bloodwood": True,      # Bloodwood
     "Frostwood": True       # Frostwood
-=======
-    "Heartwood": True,      # Keep Heartwood as raw logs
-    "Bloodwood": True,      # Keep Bloodwood as raw logs
-    "Frostwood": True       # Keep Frostwood as raw logs
->>>>>>> Stashed changes
+    "Heartwood": True,      # Heartwood 
+    "Bloodwood": True,      # Bloodwood 
+    "Frostwood": True       # Frostwood 
 }
 
 # *************************************
