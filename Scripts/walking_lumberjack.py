@@ -33,7 +33,16 @@
 from System.Collections.Generic import List
 from System import Byte
 import sys
+import time
 
+start_time = time.time()
+last_gump_update = 0
+
+is_paused = False
+paused_elapsed = 0.0
+pause_started_at = None
+
+    
 # ***************************************
 # ****  Settings (Can Change) Start  ****
 # ***************************************
@@ -390,20 +399,47 @@ def move_resources():
 setup_beetles(BEETLE_SERIALS, number_of_beetles_to_use) # pull in serials and backpack info
 set_beetle_weight_globals(number_of_beetles_to_use) # pull in initial weights
 
+def get_formatted_runtime():
+    current_paused = paused_elapsed
+    if is_paused and pause_started_at is not None:
+        current_paused += (time.time() - pause_started_at)
+        
+    elapsed = max(0, int(time.time() - start_time - current_paused))
+    hours = elapsed // 3600
+    minutes = (elapsed % 3600) // 60
+    seconds = elapsed % 60
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
+    
 def draw_lumber_gump():
-    """Generates a perfectly aligned, clean, movable dashboard tracking layout."""
+    """Generates a clean, auto-sized movable dashboard tracking layout."""
+    global last_gump_update
+    last_gump_update = time.time()
+    
     gd = Gumps.CreateGump(True, True, False)
     gd.gumpId = 887766             
     gd.serial = Player.Serial      
     
-    # Dynamically calculate height: base 450 + header (25) + 20px per active beetle
-    beetle_section_height = 25 + (max(1, number_of_beetles_to_use) * 20)
-    total_height = 450 + beetle_section_height
+    # Auto-calculate height (+35px added for Pause/Resume button at bottom)
+    total_rows = (
+        len(common_woods_tracked) +
+        len(rare_woods_tracked) +
+        len(special_items_tracked) +
+        max(1, number_of_beetles_to_use)
+    )
+    total_height = 220 + (total_rows * 20)
     
     Gumps.AddBackground(gd, 0, 0, 250, total_height, 9270)
     Gumps.AddHtml(gd, 20, 15, 210, 20, "<BASEFONT COLOR=#FFA500><CENTER><B>LUMBER DASHBOARD</B></CENTER></BASEFONT>", False, False)
     
-    y_offset = 45
+    # --- SESSION TIMER ---
+    runtime_str = get_formatted_runtime()
+    timer_color = "#FFFF00" if is_paused else "#00FF00"
+    status_suffix = " (PAUSED)" if is_paused else ""
+    
+    Gumps.AddHtml(gd, 20, 38, 100, 20, "<BASEFONT COLOR=#CCCCCC>Session Time:</BASEFONT>", False, False)
+    Gumps.AddHtml(gd, 115, 38, 115, 20, f"<BASEFONT COLOR={timer_color}><RIGHT>{runtime_str}{status_suffix}</RIGHT></BASEFONT>", False, False)
+    
+    y_offset = 65
     
     # --- SECTION 1: COMMON WOODS ---
     Gumps.AddHtml(gd, 20, y_offset, 210, 20, "<BASEFONT COLOR=#FFD700><B>[ COMMON WOODS ]</B></BASEFONT>", False, False)
@@ -463,45 +499,77 @@ def draw_lumber_gump():
             Gumps.AddHtml(gd, 20, y_offset, 130, 20, f"<BASEFONT COLOR=#FFFFFF>{b_name}:</BASEFONT>", False, False)
             Gumps.AddHtml(gd, 150, y_offset, 80, 20, f"<BASEFONT COLOR={w_color}><RIGHT>{int(b_weight)}/{max_beetle_weight}</RIGHT></BASEFONT>", False, False)
             y_offset += 20
+    
+    y_offset += 10
+    btn_label = "RESUME" if is_paused else "PAUSE"
+    btn_color = "#00FF00" if is_paused else "#FFA500"
+    
+    # Button ID 1 triggers pause/resume toggle
+    Gumps.AddButton(gd, 65, y_offset, 4005, 4007, 1, 1, 0)
+    Gumps.AddHtml(gd, 100, y_offset + 2, 100, 20, f"<BASEFONT COLOR={btn_color}><B>{btn_label}</B></BASEFONT>", False, False)
         
     Gumps.SendGump(gd.gumpId, Player.Serial, 100, 100, gd.gumpDefinition, gd.gumpStrings)
-
+    
 #draw initial gump
 draw_lumber_gump()
-# Equip your axe if not already equipped.
-axe_serial = Player.GetItemOnLayer('LeftHand')
-if not axe_serial:
-    #Misc.SendMessage('No axe found in hand! Equipping...')
-    Player.HeadMessage(2125, 'No axe found in hand! Equipping')
-    axe_serial = AXE_SERIAL
-    Player.EquipItem(axe_serial)
+# Equip your axe if not already equipped, and grab its exact integer serial
+left_hand = Player.GetItemOnLayer('LeftHand')
+if not left_hand:
+    Player.HeadMessage(2125, 'No axe found in hand! Equipping...')
+    Player.EquipItem(AXE_SERIAL)
     Misc.Pause(600)
+    left_hand = Player.GetItemOnLayer('LeftHand')
 
+active_axe_serial = left_hand.Serial if left_hand else AXE_SERIAL
+
+def check_gump_buttons():
+    global is_paused, paused_elapsed, pause_started_at
+    gdata = Gumps.GetGumpData(887766)
+    if gdata and gdata.buttonid == 1:
+        # Reset buttonid immediately so it doesn't re-trigger
+        gdata.buttonid = -1
+        is_paused = not is_paused
+        
+        if is_paused:
+            pause_started_at = time.time()
+            Player.HeadMessage(53, "Lumberjacking PAUSED")
+        else:
+            if pause_started_at is not None:
+                paused_elapsed += (time.time() - pause_started_at)
+                pause_started_at = None
+            Player.HeadMessage(68, "Lumberjacking RESUMED")
+            
+        draw_lumber_gump()
+        
 # Chop trees as you run up against them, until you are too heavy.
 while True:
-    #Journal.Clear()        
+    check_gump_buttons()
+    
+    if is_paused:
+        # Keep gump rendered without advancing timer or chopping
+        if time.time() - last_gump_update >= 1.0:
+            draw_lumber_gump()
+        Misc.Pause(200)
+        continue
+
+    if time.time() - last_gump_update >= 1.0:
+        draw_lumber_gump()
+      
     if watch_health:
         if debug_mode == True:
             Player.HeadMessage(2125, "checking health from chopping loop!")
         check_health()
-        if Journal.SearchByType( "There's not enough wood here to harvest.", 'System' ):
-            x, y = Player.Position.X, Player.Position.Y 
-            Player.HeadMessage(2125, "Tree is empty!!")
-            while Player.Position.X == x and Player.Position.Y == y:
-                Misc.Pause(100)
-            Misc.Pause(1000)
-            Journal.Clear()
-        else:
-            Target.TargetResource(AXE_SERIAL, "wood")
-            Misc.Pause(1000) #increased from 500 to accomodate possible injuries
+
+    if Journal.SearchByType("There's not enough wood here to harvest.", 'System'):
+        x, y = Player.Position.X, Player.Position.Y 
+        Player.HeadMessage(2125, "Tree is empty!!")
+        Journal.Clear()
+        while Player.Position.X == x and Player.Position.Y == y:
+            Misc.Pause(150)
+        Misc.Pause(500)
     else:
-        if Journal.SearchByType( "There's not enough wood here to harvest.", 'System' ):
-            x, y = Player.Position.X, Player.Position.Y 
-            Player.HeadMessage(2125, "Tree is empty!!")
-            while Player.Position.X == x and Player.Position.Y == y:
-                Misc.Pause(100)
-            Misc.Pause(1000)
-            Journal.Clear()
+        Target.TargetResource(active_axe_serial, "wood")
+        Misc.Pause(1000)
     
     if Journal.SearchByType('You have found a parasitic plant', 'System'):
         m = Journal.GetLineText('You have found a parasitic plant', False)
