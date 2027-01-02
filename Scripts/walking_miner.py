@@ -34,6 +34,7 @@
 from System.Collections.Generic import List
 from System import Byte
 import sys
+import time
 
 # ***************************************
 # **** Settings (Can Change) Start ****
@@ -47,30 +48,37 @@ smelt_weight = max_weight - 70
 prospected = False
 use_fire_beetle = True          # do you want to use a fire beetle?
 auto_smelt_ore = True           # auto smelt ore
-blue_beetle_body_id = 0x0317    # blue beetle body id`
+blue_beetle_body_id = 0x0317    # blue beetle body id
 fire_beetle_body_id = 0x00A9    # fire beetle body id
 
-watch_health = True             #checks health before taking certain actions
+watch_health = True             # checks health before taking certain actions
 use_magery_to_heal = True
 use_chiv_to_heal = False
-
 
 sturdy = False
 tool_kits_to_keep = 2
 shovels_to_keep = 4
 delay_drag = 600 
 
-MINING_RESOURCES = [0x1BF2, 0x3193, 0x3197, 0x3194, 0x3195, 0x3198, 0x3192, 0x0F28, 0x19B9]
+# Resource types to move to beetle
+# add/remove the itemid from MINING_RESOURCES to tell system what to move. 
+# reference id included for easy of use:
+# 0x1BF2	Ingots			0x3192	Dark Sapphire 
+# 0x3193	Turquoise		0x3194	Perfect Emerald
+# 0x3195	Ecru Citrine	0x3197	Fire Ruby
+# 0x3198	Blue Diamond	0x0F28	Small Piece of Blackrock
+# 0x26B8	Saltpeter		0x19B9	Large Ore Pile only used when auto-smelt is off
+MINING_RESOURCES = [
+    0x1BF2,                                     	# Ingots
+    0x3193, 0x3197, 0x3194, 0x3195, 0x3198, 0x3192, # Special Gems
+    0x0F28, 0x26B8,                             	# Blackrock, Saltpeter
+    0x0F8A, 0x0F8C,                             	# Pig Iron, Sulfurous Ash
+    0x19B9                                      	# Large Ore Pile only used when auto-smelt is off
+]
 SHOVEL = 0x0F39
 TOOL_KIT = 0x1EB8
 ORE_TYPES = [0x19B7, 0x19B8, 0x19B9, 0x19BA]
 TINKERING_GUMP = 0x7b28e708
-
-ore_filter = Items.Filter()
-ore_filter.Graphics.AddRange(ORE_TYPES)
-all_beetles_full = False
-global pause_mining
-pause_mining = True
 
 # ***************************************
 # **** Tracking Settings & Counters ****
@@ -98,7 +106,9 @@ misc_tracked = {
     "Blue Diamond": 0,
     "Dark Sapphire": 0,
     "Saltpeter": 0,
-    "Blackrock": 0
+    "Blackrock": 0,
+    "Pig Iron": 0,
+    "Sulfurous Ash": 0
 }
 
 RESOURCE_MAP = {
@@ -117,71 +127,33 @@ RESOURCE_MAP = {
     (0x3194, -1): "Perfect Emerald",
     (0x3198, -1): "Blue Diamond",
     (0x3192, -1): "Dark Sapphire",
-    (0x0F28, -1): "Blackrock"
+    (0x26B8, -1): "Saltpeter",
+    (0x0F28, -1): "Blackrock",
+    (0x0F8A, -1): "Pig Iron",
+    (0x0F8C, -1): "Sulfurous Ash"
 }
 
-def draw_stats_gump():
-    global number_of_hits
-    gd = Gumps.CreateGump()
-    gd.gumpId = 998877             
-    gd.serial = Player.Serial      
-    
-    # Background Box (Width: 200, Height: 460)
-    Gumps.AddBackground(gd, 0, 0, 200, 460, 9270)
-    
-    # Main Window Header Title
-    Gumps.AddHtml(gd, 20, 15, 160, 20, "<BASEFONT COLOR=#FFA500><CENTER><B>MINING DASHBOARD</B></CENTER></BASEFONT>", False, False)
-    
-    y_offset = 45
-    
-    #if pause_mining:
-    #    Gumps.AddLabel(gd, 35, 55, 0x064a, "Mining Paused")
-    #    Gumps.AddLabel(gd, 35, 70, 0x064a, "Mining is paused.")
-    #    Gumps.AddButton(gd, 4, 56, 5828, 5828, 1, 1, 0)
-    #else:
-    #    Gumps.AddLabel(gd, 35, 55, 0x064a, "Mining isn't Paused")
-    #    Gumps.AddLabel(gd, 35, 70, 0x064a, "Mining isn't paused")
-    #    Gumps.AddButton(gd, 4, 56, 5828, 5828, 1, 1, 0)
-        
-    # ----------------------------------------
-    # SECTION 1: INGOTS
-    # ----------------------------------------
-    Gumps.AddHtml(gd, 20, y_offset, 160, 20, "<BASEFONT COLOR=#FFD700><B>[ INGOTS ]</B></BASEFONT>", False, False)
-    y_offset += 20
-    
-    for resource, count in ingots_tracked.items():
-        Gumps.AddHtml(gd, 20, y_offset, 110, 20, f"<BASEFONT COLOR=#FFFFFF>{resource}:</BASEFONT>", False, False)
-        color = "#00FF00" if count > 0 else "#AAAAAA"
-        Gumps.AddHtml(gd, 130, y_offset, 50, 20, f"<BASEFONT COLOR={color}><RIGHT>{count}</RIGHT></BASEFONT>", False, False)
-        y_offset += 20
-        
-    y_offset += 5 # Extra padding space
-    
-    # ----------------------------------------
-    # SECTION 2: GEMS & MISC
-    # ----------------------------------------
-    Gumps.AddHtml(gd, 20, y_offset, 160, 20, "<BASEFONT COLOR=#00FFFF><B>[ GEMS & MISC ]</B></BASEFONT>", False, False)
-    y_offset += 20
-    
-    for resource, count in misc_tracked.items():
-        Gumps.AddHtml(gd, 20, y_offset, 110, 20, f"<BASEFONT COLOR=#FFFFFF>{resource}:</BASEFONT>", False, False)
-        color = "#00FF00" if count > 0 else "#AAAAAA"
-        Gumps.AddHtml(gd, 130, y_offset, 50, 20, f"<BASEFONT COLOR={color}><RIGHT>{count}</RIGHT></BASEFONT>", False, False)
-        y_offset += 20
-    
-    
-    
-    # ----------------------------------------
-    # Tracking Section
-    # ----------------------------------------
+# ***********************************************
+# ****  No Need to Change beyond this point  ****
+# ***********************************************
 
-    
-    # Send the finished grouped window layout to your game screen
-    Gumps.SendGump(gd.gumpId, Player.Serial, 10, 100, gd.gumpDefinition, gd.gumpStrings)
+all_beetles_full = False
+start_time = time.time()
+last_gump_update = 0
+is_paused = False
+paused_elapsed = 0.0
+pause_started_at = None
 
-def pause_mining_switch():
-    global pause_mining
-    pause_mining = not pause_mining  # Toggle the value
+def get_formatted_runtime():
+    current_paused = paused_elapsed
+    if is_paused and pause_started_at is not None:
+        current_paused += (time.time() - pause_started_at)
+        
+    elapsed = max(0, int(time.time() - start_time - current_paused))
+    hours = elapsed // 3600
+    minutes = (elapsed % 3600) // 60
+    seconds = elapsed % 60
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}"
 
 def find_blue_beetles_with_serials():
     beetles = []
@@ -214,12 +186,46 @@ if auto_detect_beetles == False:
     BEETLE4_SERIAL = 0x00000000
     BEETLE5_SERIAL = 0x00000000
     BEETLE_SERIALS = [BEETLE1_SERIAL, BEETLE2_SERIAL, BEETLE3_SERIAL, BEETLE4_SERIAL, BEETLE5_SERIAL]
+    fire_beetle_info = [FIRE_BEETLE_SERIAL] if FIRE_BEETLE_SERIAL != 0 else []
 else:
     BEETLE_SERIALS = find_blue_beetles_with_serials()
     number_of_beetles_to_use = len(BEETLE_SERIALS)
     fire_beetle_info = find_fire_beetles_with_serials()
 
-# Added helper function to resolve missing function error
+def setup_beetles(BEETLE_SERIALS, number_of_beetles_to_use):
+    #Scans thru beetles to pull their serials, names, and backpacks.
+    for i in range(number_of_beetles_to_use):
+        serial = BEETLE_SERIALS[i]
+        beetle = Mobiles.FindBySerial(serial)
+        if not beetle:
+            Player.HeadMessage(2125, f'Beetle {i+1} not found!')
+            raise Exception(f"Beetle {i+1} not found!")
+            
+        Mobiles.WaitForProps(beetle, 500)
+        weight = Mobiles.GetPropValue(beetle, "Weight")
+        
+        prop_name = Mobiles.GetPropStringByIndex(beetle, 0)
+        raw_name = prop_name if prop_name else beetle.Name
+        name = raw_name.strip() if raw_name and raw_name.strip() else f"Beetle {i+1}"
+        
+        backpack = beetle.Backpack
+        if not backpack:
+            Player.HeadMessage(2125, f'{name} backpack not found!!')
+            raise Exception(f"{name} backpack not found!")
+            
+        globals()[f'beetle{i+1}'] = beetle
+        globals()[f'beetle{i+1}_name'] = name
+        globals()[f'beetle{i+1}_weight'] = weight
+        globals()[f'beetle{i+1}_backpack'] = backpack
+
+def set_beetle_weight_globals(number_of_beetles_to_use):
+    for i in range(number_of_beetles_to_use):
+        serial = BEETLE_SERIALS[i]
+        beetle = Mobiles.FindBySerial(serial)
+        if beetle:
+            Mobiles.WaitForProps(beetle, 200)
+            globals()[f'beetle{i+1}_weight'] = Mobiles.GetPropValue(beetle, "Weight")
+
 def get_next_non_full_beetle():
     for i in range(number_of_beetles_to_use):
         weight = globals().get(f'beetle{i+1}_weight', 0)
@@ -227,45 +233,6 @@ def get_next_non_full_beetle():
         if weight < max_beetle_weight and backpack:
             return i, weight, backpack
     return None
-
-def setup_beetles(BEETLE_SERIALS, number_of_beetles_to_use):
-    for i in range(number_of_beetles_to_use):
-        serial = BEETLE_SERIALS[i]
-        beetle = Mobiles.FindBySerial(serial)
-        if not beetle:
-            Player.HeadMessage(2125, f'Beetle {i+1} not found!')
-            raise Exception(f"Beetle {i+1} not found!")
-        Mobiles.WaitForProps(beetle, 200)
-        weight = Mobiles.GetPropValue(beetle, "Weight")
-        backpack = beetle.Backpack
-        if not backpack:
-            Player.HeadMessage(2125, f'Beetle {i+1} backpack not found!!')
-            raise Exception(f"Beetle {i+1} backpack not found!")
-        globals()[f'beetle{i+1}'] = beetle
-        globals()[f'beetle{i+1}_weight'] = weight
-        globals()[f'beetle{i+1}_backpack'] = backpack
-
-def set_beetle_weight_globals(number_of_beetles_to_use):
-    if auto_detect_beetles == False:
-        if number_of_beetles_to_use >= 1:
-            beetle1 = Mobiles.FindBySerial(BEETLE1_SERIAL)
-            Mobiles.WaitForProps(beetle1, 200)
-            globals()['beetle1_weight'] = Mobiles.GetPropValue(beetle1, "Weight")
-        if number_of_beetles_to_use >= 2:
-            beetle2 = Mobiles.FindBySerial(BEETLE2_SERIAL)
-            Mobiles.WaitForProps(beetle2, 200)
-            globals()['beetle2_weight'] = Mobiles.GetPropValue(beetle2, "Weight")
-        if number_of_beetles_to_use >= 3:
-            beetle3 = Mobiles.FindBySerial(BEETLE3_SERIAL)
-            Mobiles.WaitForProps(beetle3, 200)
-            globals()['beetle3_weight'] = Mobiles.GetPropValue(beetle3, "Weight")
-    else:
-        for i in range(number_of_beetles_to_use):
-            serial = BEETLE_SERIALS[i]
-            beetle = Mobiles.FindBySerial(serial)
-            if beetle:
-                Mobiles.WaitForProps(beetle, 200)
-                globals()[f'beetle{i+1}_weight'] = Mobiles.GetPropValue(beetle, "Weight")
 
 def heal_player():
     while Player.Hits != Player.HitsMax:
@@ -276,24 +243,22 @@ def heal_player():
             Misc.Pause(3000)
         elif use_chiv_to_heal:
             Spells.CastChivalry("Cleanse Wound")
-            Target.WaitForTarget(10000,False)
+            Target.WaitForTarget(10000, False)
             Target.Self()
             Misc.Pause(2000)
 
 def check_health():
-    if Player.Hits >= Player.HitsMax:
-        return
-    else:
+    if Player.Hits < Player.HitsMax:
         heal_player()
 
-def smelt_ore():
+def smelt_ore(ores_to_smelt):
     if not fire_beetle_info:
         Player.HeadMessage(2125, "Error: No Fire Beetle found to smelt ore!")
         return
         
     target_beetle_serial = fire_beetle_info[0]
     
-    for ore in ores:
+    for ore in ores_to_smelt:
         # Skip single iron ore piles if your shard doesn't allow smelting them
         if ore.ItemID == 0x19B7 and ore.Amount == 1:
             continue
@@ -301,16 +266,119 @@ def smelt_ore():
         if watch_health:
             check_health()
             
-        # Execute the smelt action instantly
         Items.UseItem(ore)
         Target.WaitForTarget(1000)
         Target.TargetExecute(target_beetle_serial)
-        Misc.Pause(200) # Small pause to prevent server flooding
+        Misc.Pause(200)
+
+def draw_stats_gump():
+    global last_gump_update
+    last_gump_update = time.time()
+    
+    gd = Gumps.CreateGump(True, True, False)
+    gd.gumpId = 998877             
+    gd.serial = Player.Serial      
+    
+    # Auto-calculate height based on active rows + timer + pause button
+    total_rows = (
+        len(ingots_tracked) +
+        len(misc_tracked) +
+        max(1, number_of_beetles_to_use)
+    )
+    total_height = 200 + (total_rows * 20)
+    
+    Gumps.AddBackground(gd, 0, 0, 250, total_height, 9270)
+    Gumps.AddHtml(gd, 20, 15, 210, 20, "<BASEFONT COLOR=#FFA500><CENTER><B>MINING DASHBOARD</B></CENTER></BASEFONT>", False, False)
+    
+    #timer
+    runtime_str = get_formatted_runtime()
+    timer_color = "#FFFF00" if is_paused else "#00FF00"
+    status_suffix = " (PAUSED)" if is_paused else ""
+    
+    Gumps.AddHtml(gd, 20, 38, 100, 20, "<BASEFONT COLOR=#CCCCCC>Session Time:</BASEFONT>", False, False)
+    Gumps.AddHtml(gd, 115, 38, 115, 20, f"<BASEFONT COLOR={timer_color}><RIGHT>{runtime_str}{status_suffix}</RIGHT></BASEFONT>", False, False)
+    
+    y_offset = 65
         
+    #Ingots
+    Gumps.AddHtml(gd, 20, y_offset, 210, 20, "<BASEFONT COLOR=#FFD700><B>[ INGOTS ]</B></BASEFONT>", False, False)
+    y_offset += 20
+    
+    for resource, count in ingots_tracked.items():
+        Gumps.AddHtml(gd, 20, y_offset, 140, 20, f"<BASEFONT COLOR=#FFFFFF>{resource}:</BASEFONT>", False, False)
+        color = "#00FF00" if count > 0 else "#AAAAAA"
+        Gumps.AddHtml(gd, 160, y_offset, 70, 20, f"<BASEFONT COLOR={color}><RIGHT>{count}</RIGHT></BASEFONT>", False, False)
+        y_offset += 20
+        
+    y_offset += 5
+    
+    # Gems & Misc.
+    Gumps.AddHtml(gd, 20, y_offset, 210, 20, "<BASEFONT COLOR=#00FFFF><B>[ GEMS & MISC ]</B></BASEFONT>", False, False)
+    y_offset += 20
+    
+    for resource, count in misc_tracked.items():
+        Gumps.AddHtml(gd, 20, y_offset, 140, 20, f"<BASEFONT COLOR=#FFFFFF>{resource}:</BASEFONT>", False, False)
+        color = "#00FF00" if count > 0 else "#AAAAAA"
+        Gumps.AddHtml(gd, 160, y_offset, 70, 20, f"<BASEFONT COLOR={color}><RIGHT>{count}</RIGHT></BASEFONT>", False, False)
+        y_offset += 20
+        
+    y_offset += 5
+
+    # Beetle Weights
+    Gumps.AddHtml(gd, 20, y_offset, 210, 20, "<BASEFONT COLOR=#FFA500><B>[ BEETLE WEIGHTS ]</B></BASEFONT>", False, False)
+    y_offset += 20
+
+    if number_of_beetles_to_use == 0:
+        Gumps.AddHtml(gd, 20, y_offset, 210, 20, "<BASEFONT COLOR=#FF4444>No beetles detected</BASEFONT>", False, False)
+        y_offset += 20
+    else:
+        for i in range(number_of_beetles_to_use):
+            b_name = globals().get(f'beetle{i+1}_name', f'Beetle {i+1}')
+            b_weight = globals().get(f'beetle{i+1}_weight', 0)
+            
+            if b_weight >= max_beetle_weight:
+                w_color = "#FF4444"
+            elif b_weight >= (max_beetle_weight * 0.8):
+                w_color = "#FFFF00"
+            else:
+                w_color = "#00FF00"
+
+            Gumps.AddHtml(gd, 20, y_offset, 130, 20, f"<BASEFONT COLOR=#FFFFFF>{b_name}:</BASEFONT>", False, False)
+            Gumps.AddHtml(gd, 150, y_offset, 80, 20, f"<BASEFONT COLOR={w_color}><RIGHT>{int(b_weight)}/{max_beetle_weight}</RIGHT></BASEFONT>", False, False)
+            y_offset += 20
+
+    # Pause Resume
+    y_offset += 10
+    btn_label = "RESUME" if is_paused else "PAUSE"
+    btn_color = "#00FF00" if is_paused else "#FFA500"
+    
+    Gumps.AddButton(gd, 65, y_offset, 4005, 4007, 1, 1, 0)
+    Gumps.AddHtml(gd, 100, y_offset + 2, 100, 20, f"<BASEFONT COLOR={btn_color}><B>{btn_label}</B></BASEFONT>", False, False)
+        
+    Gumps.SendGump(gd.gumpId, Player.Serial, 10, 100, gd.gumpDefinition, gd.gumpStrings)
+
+def check_gump_buttons():
+    global is_paused, paused_elapsed, pause_started_at
+    gdata = Gumps.GetGumpData(998877)
+    if gdata and gdata.buttonid == 1:
+        gdata.buttonid = -1
+        is_paused = not is_paused
+        
+        if is_paused:
+            pause_started_at = time.time()
+            Player.HeadMessage(53, "Mining PAUSED")
+        else:
+            if pause_started_at is not None:
+                paused_elapsed += (time.time() - pause_started_at)
+                pause_started_at = None
+            Player.HeadMessage(68, "Mining RESUMED")
+            
+        draw_stats_gump()
+
 def move_resources():
     global all_beetles_full
     all_beetles_full = False
-    set_beetle_weight_globals(number_of_beetles_to_use) # update beetle weights
+    set_beetle_weight_globals(number_of_beetles_to_use)
     
     for resource_id in MINING_RESOURCES:
         resources = Items.FindAllByID(resource_id, -1, Player.Backpack.Serial, False)
@@ -321,8 +389,6 @@ def move_resources():
                 return
             
             beetle_index, _, beetle_backpack = beetle_info
-            
-            
             amount = res.Amount 
             
             current_beetle_weight = globals().get(f'beetle{beetle_index+1}_weight', 0)
@@ -334,19 +400,19 @@ def move_resources():
             if amount is None or amount == 0:
                 continue
             
-            # Ingots are 0.1 stone in Ultima Online. Gems and ores are 1 stone.
-            weight_per_item = 0.1 if res.ItemID == 0x1BF2 else 1.0
-            
-            # Determine how many total items can physically fit in the beetle
+            # Ingots are 0.1 stone; reagents (Pig Iron/Sulfurous Ash) are 0.1 stone; gems/ores are 1 stone.
+            if res.ItemID in (0x1BF2, 0x0F8A, 0x0F8C):
+                weight_per_item = 0.1
+            else:
+                weight_per_item = 1.0
+                
             max_movable = int(available_beetle_weight // weight_per_item)
             
             if max_movable <= 0:
                 Player.HeadMessage(2125, f"Not enough space in Beetle {beetle_index+1}, skipping!")
                 continue
                 
-            # Limit the move step by what's left in the stack vs what fits
             move_amount = min(amount, max_movable)
-            
             
             if res.ItemID == 0x1BF2:
                 if res.Hue == 0:
@@ -356,28 +422,22 @@ def move_resources():
                     if final_move_amount > 0:
                         ingots_tracked["Iron Ingot"] += final_move_amount
                         Items.Move(res, beetle_backpack.Serial, final_move_amount)
+                        Misc.Pause(delay_drag)
                 else:
-                    # Colored Ingot: Look up specific name and add to ingots dictionary
                     matched_color = RESOURCE_MAP.get((res.ItemID, res.Hue))
                     if matched_color and matched_color in ingots_tracked:
                         ingots_tracked[matched_color] += move_amount
-                    
                     Items.Move(res, beetle_backpack.Serial, move_amount)
+                    Misc.Pause(delay_drag)
             else:
-                # Gems, Saltpeter, and Raw Ore: Add to the misc dictionary
                 matched_name = RESOURCE_MAP.get((res.ItemID, res.Hue)) or RESOURCE_MAP.get((res.ItemID, -1))
                 if matched_name and matched_name in misc_tracked:
                     misc_tracked[matched_name] += move_amount
-                    
                 Items.Move(res, beetle_backpack.Serial, move_amount)
-            
-            
-            # Refresh the clean, grouped dashboard
-            draw_stats_gump()
+                Misc.Pause(delay_drag)
                 
-            Misc.Pause(delay_drag)
-            set_beetle_weight_globals(number_of_beetles_to_use)
-
+    set_beetle_weight_globals(number_of_beetles_to_use)
+    draw_stats_gump()
 
 setup_beetles(BEETLE_SERIALS, number_of_beetles_to_use)
 set_beetle_weight_globals(number_of_beetles_to_use)
@@ -419,14 +479,23 @@ def make_tools():
         Misc.Pause(200)
     Gumps.CloseGump(TINKERING_GUMP)
 
-# Draw the initial empty dashboard when the script boots up
+# Draw the initial dashboard when the script boots up
 draw_stats_gump()
-global number_of_hits
-number_of_hits = 0 #for tracking purposes
-        
+number_of_hits = 0
+
 # Main loop
 while not Player.IsGhost:
-   #global number_of_hits
+    check_gump_buttons()
+    
+    if is_paused:
+        if time.time() - last_gump_update >= 1.0:
+            draw_stats_gump()
+        Misc.Pause(200)
+        continue
+
+    if time.time() - last_gump_update >= 1.0:
+        draw_stats_gump()
+
     try:
         tool = get_shovels()[0]
     except IndexError:
@@ -447,36 +516,40 @@ while not Player.IsGhost:
         
     Target.TargetResource(tool, 'ore')
     Misc.Pause(750)
-    draw_stats_gump()
-    
     
     if Journal.Search('There is no metal here to mine'):
         x, y = Player.Position.X, Player.Position.Y
         Player.HeadMessage(1254, "No ore here!")
         prospected = False
+        Journal.Clear()
         while Player.Position.X == x and Player.Position.Y == y:
-            Misc.Pause(50)
-        Journal.Clear('There is no metal here to mine')
+            check_gump_buttons()
+            if time.time() - last_gump_update >= 1.0:
+                draw_stats_gump()
+            Misc.Pause(100)
     else:
-       number_of_hits += 1
+        number_of_hits += 1
         
     if Journal.Search('You have found a'):
         m = Journal.GetLineText('You have found a', False)
         Player.HeadMessage(1266, m)
-        Journal.Clear(m)
+        Journal.Clear()
+
+    Journal.Clear()
 
     if Player.Weight >= smelt_weight:
-        if auto_smelt_ore:
+        if auto_smelt_ore and use_fire_beetle:
             Player.HeadMessage(2125, 'Smelting...')
-            
-            # Quickly gather only the ore pieces inside your backpack
             ores = []
             for ore_id in ORE_TYPES:
                 found_ores = Items.FindAllByID(ore_id, -1, Player.Backpack.Serial, False)
                 ores.extend(found_ores)
-                
-            smelt_ore()
+            smelt_ore(ores)
             
         Player.HeadMessage(2125, 'Moving stuff to beetle')
         move_resources()
         Misc.Pause(600)
+
+    if all_beetles_full == True:
+        Player.HeadMessage(2125, 'All beetles full! Go unload and get back to it!')
+        break
